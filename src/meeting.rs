@@ -116,11 +116,10 @@ pub use retention::audio_expired;
 pub use retention::{expire, expire_audio, list, retention_for};
 pub use speakers::{
     Label, Labels, NameSource, SpeakerId, SpeakerName, Speakers, Tracks, VoiceCluster,
-    clips::SpeakerClipCandidate,
     profiles::ProfileSummary,
     speaker_edit::{
-        MeetingVoices, NamedVoice, UnknownVoice, forget_profile, inspect_meeting, name_voice,
-        play_clip, reject_auto_match, saved_profiles, stop_clip,
+        MeetingVoices, forget_profile, inspect_meeting, name_voice, play_clip, reject_auto_match,
+        saved_profiles, stop_clip,
     },
 };
 pub use transcript::{TranscriptReader, final_progress};

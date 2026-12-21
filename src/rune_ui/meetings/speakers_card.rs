@@ -143,7 +143,8 @@ pub(super) fn block(ui: &Ui, p: Paint, meeting: &Meeting) -> Option<El> {
         let mut card = col()
             .key("who-spoke-card")
             .gap(12.0)
-            .p(16.0)
+            .px(16.0)
+            .py(16.0)
             .radius(p.k.radius.lg)
             .fill(p.k.c.layer_01)
             .border(p.hair, p.k.c.border_muted);
@@ -229,7 +230,8 @@ pub(super) fn block(ui: &Ui, p: Paint, meeting: &Meeting) -> Option<El> {
             let mut row_card = col()
                 .key(format!("who-spoke-row-{}", voice.speaker_id))
                 .gap(8.0)
-                .p(12.0)
+                .px(12.0)
+                .py(12.0)
                 .radius(p.k.radius.md)
                 .fill(p.k.c.layer_02);
 
