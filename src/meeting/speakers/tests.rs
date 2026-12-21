@@ -275,7 +275,7 @@ fn a_table_read_from_disk_is_cleaned_like_one_built_here() {
         {"id": "U024BE7LH", "name": "Ana", "from": "call_app"},
         {"id": "s04", "name": "Ben", "from": "call_app"},
         {"id": "s0", "name": "Cy", "from": "call_app"},
-        {"id": "s5", "name": "Di", "from": "voiceprint"},
+        {"id": "s5", "name": "Di", "from": "unknown_origin"},
         "s6",
         {"id": "s7", "name": "Marcus Webb", "from": "user"},
     ]))

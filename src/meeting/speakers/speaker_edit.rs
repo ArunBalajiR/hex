@@ -506,6 +506,11 @@ mod tests {
         }];
         let line = serde_json::to_string(&entries[0]).unwrap();
         std::fs::write(meeting_dir.join("transcript.ndjson"), format!("{line}\n")).unwrap();
+        std::fs::write(
+            meeting_dir.join("transcript.md"),
+            "**Speaker 1**\n\nLet us finalize the Windows release today.\n",
+        )
+        .unwrap();
 
         let voices = inspect_in(&meeting_dir).unwrap();
         assert_eq!(voices.unknown.len(), 1);
