@@ -377,7 +377,7 @@ impl ProfileStore {
     pub(in crate::meeting::speakers) fn summaries(&self) -> Vec<ProfileSummary> {
         let mut out: Vec<ProfileSummary> =
             self.profiles.iter().map(VoiceProfile::summary).collect();
-        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out.sort_by_key(|a| a.name.to_lowercase());
         out
     }
 
@@ -626,12 +626,14 @@ fn decode_embeddings(encoded: &[String]) -> Vec<Embedding> {
     let mut out = Vec::with_capacity(encoded.len());
     for s in encoded {
         let Some(raw) = b64_decode(s) else { continue };
-        if raw.len() % 4 != 0 || raw.is_empty() {
+        if !raw.len().is_multiple_of(4) || raw.is_empty() {
             continue;
         }
         let floats: Vec<f32> = raw
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
             .collect();
         if let Some(emb) = Embedding::from_raw(floats) {
             out.push(emb);
@@ -678,11 +680,11 @@ fn b64_val(b: u8) -> Option<u32> {
 
 fn b64_decode(input: &str) -> Option<Vec<u8>> {
     let bytes = input.as_bytes();
-    if bytes.is_empty() || bytes.len() % 4 != 0 {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
         return None;
     }
     let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks_exact(4) {
+    for chunk in bytes.as_chunks::<4>().0 {
         let v0 = b64_val(chunk[0])?;
         let v1 = b64_val(chunk[1])?;
         let p2 = chunk[2] == b'=';

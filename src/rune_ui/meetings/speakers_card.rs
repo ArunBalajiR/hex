@@ -19,7 +19,7 @@ use crate::meeting::{MeetingVoices, NameSource, ProfileSummary, SpeakerId};
 
 /// Per-pane transient UI state for naming unknown speakers.
 #[derive(Default)]
-pub(super) struct State {
+pub(in crate::rune_ui) struct State {
     /// Draft text inputs keyed by `<meeting_id>:<speaker_id>`.
     drafts: HashMap<String, TextEdit>,
     /// Speakers whose "Remember this voice" toggle the user explicitly turned off.

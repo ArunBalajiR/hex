@@ -105,8 +105,8 @@ pub(super) fn inspect_in(directory: &Path) -> Option<MeetingVoices> {
         }
     }
     // Ask about whoever spoke the most first.
-    unknown.sort_by(|a, b| b.speech_ms.cmp(&a.speech_ms));
-    named.sort_by(|a, b| b.speech_ms.cmp(&a.speech_ms));
+    unknown.sort_by_key(|a| std::cmp::Reverse(a.speech_ms));
+    named.sort_by_key(|a| std::cmp::Reverse(a.speech_ms));
     Some(MeetingVoices { unknown, named })
 }
 
@@ -497,7 +497,7 @@ mod tests {
             .add_voice(VoiceCluster::numbered(1).unwrap());
         write_manifest(&meeting_dir, &manifest).unwrap();
 
-        let entries = vec![TranscriptEntry {
+        let entries = [TranscriptEntry {
             start_ms: 1_000,
             end_ms: 4_500,
             source: MeetingSource::System,

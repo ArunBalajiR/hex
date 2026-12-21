@@ -346,7 +346,7 @@ pub(in crate::meeting::speakers) fn diarize_final(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(in crate::meeting::speakers) fn apply_voice_corrections_and_profiles(
+fn apply_voice_corrections_and_profiles(
     meeting_id: &str,
     named: &mut Named,
     cluster_to_id: &[Option<SpeakerId>],
