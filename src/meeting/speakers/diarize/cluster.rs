@@ -35,6 +35,16 @@ pub(super) struct VoiceClusterProfile {
     cohort_std: f32,
 }
 
+impl VoiceClusterProfile {
+    pub(in crate::meeting::speakers) fn raw_centroid(&self) -> &Embedding {
+        &self.raw_centroid
+    }
+
+    pub(in crate::meeting::speakers) fn raw_sub_centroids(&self) -> &[Embedding] {
+        &self.raw_sub_centroids
+    }
+}
+
 impl Drop for VoiceClusterProfile {
     fn drop(&mut self) {
         self.raw_sub_centroids.clear();

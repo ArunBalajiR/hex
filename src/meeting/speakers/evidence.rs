@@ -210,14 +210,14 @@ pub enum Correction {
         key: ParticipantKey,
         name: SpeakerName,
     },
+    /// Whoever spoke during `during` in an audio-diarized meeting is `name`.
+    VoiceNamed { during: Interval, name: SpeakerName },
+    /// The voice speaking during `during` is explicitly NOT saved profile `profile`.
+    VoiceExcluded { during: Interval, profile: String },
 }
 
 impl Correction {
     /// Whether this correction leaves nothing of an `earlier` one standing.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "nothing records a correction yet")
-    )]
     fn replaces(&self, earlier: &Self) -> bool {
         match (self, earlier) {
             (
@@ -227,6 +227,23 @@ impl Correction {
                 },
             ) => during.start_ms <= earlier.start_ms && earlier.end_ms <= during.end_ms,
             (Self::Named { key, .. }, Self::Named { key: earlier, .. }) => key == earlier,
+            (
+                Self::VoiceNamed { during, .. },
+                Self::VoiceNamed {
+                    during: earlier, ..
+                },
+            ) => during.start_ms <= earlier.end_ms && earlier.start_ms <= during.end_ms,
+            (
+                Self::VoiceExcluded { during, profile },
+                Self::VoiceExcluded {
+                    during: earlier,
+                    profile: earlier_profile,
+                },
+            ) => {
+                profile == earlier_profile
+                    && during.start_ms <= earlier.end_ms
+                    && earlier.start_ms <= during.end_ms
+            }
             _ => false,
         }
     }
@@ -318,10 +335,6 @@ pub fn append(directory: &Path, evidence: &[Evidence]) -> Result<()> {
 /// replaces. The file is rewritten whole under a temporary name and renamed
 /// into place, so a crash leaves either the old evidence or the new. Lines
 /// this build cannot read are carried over untouched.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "nothing records a correction yet")
-)]
 pub fn correct(directory: &Path, correction: Correction) -> Result<()> {
     let existing = stored(directory)?;
     let temporary = directory.join(format!("{FILE}.tmp"));

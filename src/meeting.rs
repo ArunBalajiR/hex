@@ -114,9 +114,15 @@ pub use recording::recording;
 #[cfg(test)]
 pub use retention::audio_expired;
 pub use retention::{expire, expire_audio, list, retention_for};
-pub use speakers::{Label, Labels, SpeakerName, Speakers, Tracks, VoiceCluster};
-#[cfg(test)]
-pub use speakers::{NameSource, SpeakerId};
+pub use speakers::{
+    Label, Labels, NameSource, SpeakerId, SpeakerName, Speakers, Tracks, VoiceCluster,
+    clips::SpeakerClipCandidate,
+    profiles::ProfileSummary,
+    speaker_edit::{
+        MeetingVoices, NamedVoice, UnknownVoice, forget_profile, inspect_meeting, name_voice,
+        play_clip, reject_auto_match, saved_profiles, stop_clip,
+    },
+};
 pub use transcript::{TranscriptReader, final_progress};
 pub use turn::coalesce_transcript;
 pub use warning::TrackWarning;

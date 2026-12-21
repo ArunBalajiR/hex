@@ -20,13 +20,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::calibrate::Calibration;
-use super::evidence::Interval;
+use super::evidence::{self, Correction, Evidence, Interval};
 use super::floor::{POLL_MS, State};
 use super::model;
 use super::names::Named;
 use super::prepared::PreparedEvidence;
+use super::profiles::{ClusterQuery, ProfileStore};
 use super::voiceprints::{SessionVoiceCache, WavSpanReader, shared_embedder};
-use super::{SpeakerId, Speakers, VoiceCluster};
+use super::{NameSource, SpeakerId, Speakers, VoiceCluster};
 use crate::meeting::entry::WordTiming;
 use crate::meeting::{MeetingSource, TranscriptEntry};
 use cluster::{ClusteredVoices, MIN_CLUSTER_SEEDS, cluster_seeds};
@@ -310,10 +311,159 @@ pub(in crate::meeting::speakers) fn diarize_final(
         deadline,
         Some(MULTI_TURN_BUDGET),
     );
+    let cluster_spans = reseg.cluster_spans.clone();
+    let active_clusters = reseg.active_clusters.clone();
     let mut history = carried_history.unwrap_or_default();
-    let named = apply_resegmentation(reseg, voices.profiles.len(), &mut history, known);
+    let (mut named, cluster_to_id) =
+        apply_resegmentation_with_map(reseg, voices.profiles.len(), &mut history, known);
+
+    // Apply time-anchored user corrections and cross-meeting voice profiles.
+    let evidence = evidence::read(directory).unwrap_or_default();
+    let mut profile_store = if model_override.is_none() {
+        ProfileStore::load_default()
+    } else {
+        ProfileStore::default()
+    };
+    let mut store_dirty = false;
+    apply_voice_corrections_and_profiles(
+        meeting_id,
+        &mut named,
+        &cluster_to_id,
+        &active_clusters,
+        &cluster_spans,
+        &voices,
+        &evidence,
+        &mut profile_store,
+        &mut store_dirty,
+        crate::desktop::events::now_ms(),
+    );
+    if store_dirty && let Err(error) = profile_store.save_default() {
+        tracing::warn!(%error, meeting = meeting_id, "could not save updated speaker voice profiles");
+    }
+
     log_diarization(meeting_id, "final", seed_count, &named);
     (named, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(in crate::meeting::speakers) fn apply_voice_corrections_and_profiles(
+    meeting_id: &str,
+    named: &mut Named,
+    cluster_to_id: &[Option<SpeakerId>],
+    active_clusters: &[usize],
+    cluster_spans: &[Vec<Interval>],
+    voices: &ClusteredVoices,
+    evidence: &[Evidence],
+    profile_store: &mut ProfileStore,
+    store_dirty: &mut bool,
+    now_ms: u64,
+) {
+    let mut user_named_clusters = std::collections::HashSet::new();
+    let mut excluded: Vec<(Interval, String)> = Vec::new();
+    let mut voice_names: Vec<(Interval, super::SpeakerName)> = Vec::new();
+    for item in evidence {
+        if let Evidence::Correction(corr) = item {
+            match corr {
+                Correction::VoiceNamed { during, name } => {
+                    voice_names.push((*during, name.clone()));
+                }
+                Correction::VoiceExcluded { during, profile } => {
+                    excluded.push((*during, profile.clone()));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // 1. User-anchored names take highest priority and survive retranscribe /
+    //    DIARIZER_VERSION bumps because they match by time overlap.
+    for (during, name) in voice_names {
+        let mut best: Option<(u64, usize)> = None;
+        for &c in active_clusters {
+            let Some(spans) = cluster_spans.get(c) else {
+                continue;
+            };
+            let ov = intervals_overlap_ms(&[during], spans);
+            if ov > 0 && best.is_none_or(|(b_ov, _)| ov > b_ov) {
+                best = Some((ov, c));
+            }
+        }
+        if let Some((_, c)) = best
+            && let Some(Some(id)) = cluster_to_id.get(c)
+        {
+            named
+                .speakers
+                .set_voice_identity(id, Some(name), NameSource::User, None);
+            user_named_clusters.insert(c);
+        }
+    }
+
+    // 2. Match remaining anonymous clusters against saved voice profiles.
+    if profile_store.is_empty() {
+        return;
+    }
+    let queries: Vec<ClusterQuery<'_>> = active_clusters
+        .iter()
+        .copied()
+        .filter(|c| !user_named_clusters.contains(c))
+        .filter_map(|c| {
+            let prof = voices.profiles.get(c)?;
+            let spans = cluster_spans.get(c)?;
+            let speech_ms = total_span_ms(spans);
+            Some(ClusterQuery {
+                cluster_index: c,
+                centroid: prof.raw_centroid(),
+                sub_centroids: prof.raw_sub_centroids(),
+                seed_count: prof.seed_count,
+                speech_ms,
+            })
+        })
+        .collect();
+    if queries.is_empty() {
+        return;
+    }
+
+    let matches = profile_store.match_clusters(&queries);
+    let mut auto_matched = 0usize;
+    for m in matches {
+        let Some(spans) = cluster_spans.get(m.cluster_index) else {
+            continue;
+        };
+        let is_excluded = excluded.iter().any(|(during, pid)| {
+            pid == &m.profile_id && intervals_overlap_ms(&[*during], spans) > 0
+        });
+        if is_excluded {
+            continue;
+        }
+        let Some(Some(id)) = cluster_to_id.get(m.cluster_index) else {
+            continue;
+        };
+        named.speakers.set_voice_identity(
+            id,
+            Some(m.name),
+            NameSource::Voiceprint,
+            Some(m.profile_id.clone()),
+        );
+        auto_matched += 1;
+        if m.auto_enroll_eligible
+            && let Some(prof) = voices.profiles.get(m.cluster_index)
+        {
+            profile_store.enroll_auto(
+                &m.profile_id,
+                meeting_id,
+                prof.raw_centroid().clone(),
+                now_ms,
+            );
+            *store_dirty = true;
+        }
+    }
+    if auto_matched > 0 {
+        tracing::info!(
+            meeting = meeting_id,
+            auto_matched,
+            "meeting speakers recognized from saved voice profiles"
+        );
+    }
 }
 
 /// Extracts calibrated unambiguous solo floor holds from `PreparedEvidence`,
@@ -344,11 +494,20 @@ pub(in crate::meeting::speakers) fn solo_floor_holds(
 }
 
 fn apply_resegmentation(
-    mut reseg: Resegmented,
+    reseg: Resegmented,
     num_clusters: usize,
     history: &mut VoiceSpanHistory,
     known: &mut Speakers,
 ) -> Named {
+    apply_resegmentation_with_map(reseg, num_clusters, history, known).0
+}
+
+fn apply_resegmentation_with_map(
+    mut reseg: Resegmented,
+    num_clusters: usize,
+    history: &mut VoiceSpanHistory,
+    known: &mut Speakers,
+) -> (Named, Vec<Option<SpeakerId>>) {
     let (speakers, cluster_to_id) = history.alias_clusters(
         &reseg.active_clusters,
         &reseg.cluster_spans,
@@ -358,10 +517,13 @@ fn apply_resegmentation(
     for (entry, assigned) in reseg.entries.iter_mut().zip(&reseg.assignments) {
         entry.speaker = assigned.and_then(|c| cluster_to_id.get(c).cloned().flatten());
     }
-    Named {
-        speakers,
-        entries: reseg.entries,
-    }
+    (
+        Named {
+            speakers,
+            entries: reseg.entries,
+        },
+        cluster_to_id,
+    )
 }
 
 fn open_embedder_and_wav(

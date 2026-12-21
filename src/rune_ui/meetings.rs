@@ -33,6 +33,7 @@ mod fixture;
 pub(in crate::rune_ui) mod radar_terms;
 mod selection;
 mod setup;
+mod speakers_card;
 mod tags;
 
 use detail::*;
@@ -176,6 +177,8 @@ pub(super) struct Meeting {
     pub(super) microphone_warning: Option<crate::meeting::TrackWarning>,
     pub(super) transcript: Transcript,
     pub(super) chapters: std::sync::Arc<[Chapter]>,
+    /// Unnamed voice clusters and auto-recognized voices for the Who spoke? card.
+    pub(super) voices: Option<crate::meeting::MeetingVoices>,
     /// Imported from an audio file (Labs › Import audio): its one track is
     /// labelled Speaker.
     pub(super) imported: bool,
@@ -307,6 +310,7 @@ pub(super) struct MeetingsPane {
     copied: Option<(String, String)>,
     pub(super) start_pending: bool,
     pub(super) stop_pending: bool,
+    pub(super) speakers_ui: speakers_card::State,
     pub(in crate::rune_ui) radar_terms: radar_terms::RadarTermsDraft,
     /// Where Linux and Windows perform meeting requests.
     #[cfg(not(target_os = "macos"))]
@@ -407,7 +411,9 @@ impl MeetingsPane {
             self.delete_armed = None;
             self.action_error = None;
             self.selection.stop();
+            self.speakers_ui.reset_selection();
         }
+        self.speakers_ui.ensure_profiles(&id);
         self.selected = Some(id);
     }
 }

@@ -652,6 +652,26 @@ impl MacHost {
             MeetingRequest::Summarize(id) => self
                 .runtime()?
                 .meeting(crate::meeting::MeetingRequest::Summarize(id)),
+            MeetingRequest::NameSpeaker {
+                id,
+                speaker_id,
+                name,
+                remember,
+            } => crate::meeting::name_voice(&id, &speaker_id, &name, remember).map(|_| ()),
+            MeetingRequest::RejectSpeaker { id, speaker_id } => {
+                crate::meeting::reject_auto_match(&id, &speaker_id)
+            }
+            MeetingRequest::PlaySpeakerClip {
+                id,
+                start_ms,
+                end_ms,
+            } => {
+                crate::meeting::play_clip(&id, start_ms, end_ms, || {});
+                Ok(())
+            }
+            MeetingRequest::ForgetVoice(profile_id) => {
+                crate::meeting::forget_profile(&profile_id).map(|_| ())
+            }
             MeetingRequest::Retranscribe(request) => crate::meeting::retranscribe::perform(request),
             MeetingRequest::Rename { id, title } => crate::meeting::rename(&id, &title)
                 .map(|_| ())

@@ -96,6 +96,7 @@ impl MeetingsPane {
             microphone_warning: None,
             transcript: Transcript::loaded(Vec::new()),
             chapters: Vec::new().into(),
+            voices: None,
             imported: false,
             kept_for: Some("7 days"),
         };

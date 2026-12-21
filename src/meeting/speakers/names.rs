@@ -46,6 +46,7 @@ impl Named {
             voice,
             from,
             key,
+            profile,
         } in self.speakers.0
         {
             // Two people of one name each keep an id of their own.
@@ -66,6 +67,7 @@ impl Named {
                     known.0[index].name.clone_from(&name);
                     known.0[index].voice.clone_from(&voice);
                     known.0[index].from = from;
+                    known.0[index].profile.clone_from(&profile);
                     kept
                 }
                 None => {
@@ -76,6 +78,7 @@ impl Named {
                             let slot = known.0.last_mut().expect("just added");
                             slot.key = key;
                             slot.voice.clone_from(&voice);
+                            slot.profile.clone_from(&profile);
                             kept
                         }
                         (None, Some(vc)) => {
@@ -83,6 +86,7 @@ impl Named {
                             let slot = known.0.last_mut().expect("just added");
                             slot.key = key;
                             slot.from = from;
+                            slot.profile.clone_from(&profile);
                             kept
                         }
                         (None, None) => continue,
@@ -96,6 +100,7 @@ impl Named {
                 id: kept,
                 name,
                 from,
+                profile,
             });
         }
         let kept = |id: SpeakerId| {

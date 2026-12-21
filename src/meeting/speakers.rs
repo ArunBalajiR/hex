@@ -40,6 +40,7 @@ use super::{MeetingManifest, MeetingSource, TranscriptEntry};
 mod adapter;
 mod calibrate;
 mod campplus;
+pub(super) mod clips;
 pub(super) mod diarize;
 mod evidence;
 mod fbank;
@@ -51,6 +52,7 @@ mod model;
 mod names;
 mod naming;
 mod prepared;
+pub(super) mod profiles;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod reader;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -58,6 +60,7 @@ mod registry;
 mod resolve;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod slack;
+pub(super) mod speaker_edit;
 mod voiceprints;
 mod watch;
 
@@ -277,6 +280,8 @@ pub enum NameSource {
     User,
     /// Clustered by voice on `system.wav` without a participant name.
     Voice,
+    /// Matched automatically across meetings against a saved voice profile.
+    Voiceprint,
 }
 
 /// One remote speaker a meeting could name or separate by voice.
@@ -287,6 +292,8 @@ pub struct Speaker {
     pub(super) id: SpeakerId,
     pub(super) name: Option<SpeakerName>,
     pub(super) from: NameSource,
+    /// Opaque saved voice-profile id (`p_...`) when matched or enrolled across meetings.
+    pub(super) profile: Option<String>,
 }
 
 impl Speaker {
@@ -304,7 +311,10 @@ impl Speaker {
 impl Serialize for Speaker {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let fields = 3 + usize::from(self.key.is_some()) + usize::from(self.voice.is_some());
+        let fields = 3
+            + usize::from(self.key.is_some())
+            + usize::from(self.voice.is_some())
+            + usize::from(self.profile.is_some());
         let mut out = serializer.serialize_struct("Speaker", fields)?;
         if let Some(ref key) = self.key {
             out.serialize_field("key", key)?;
@@ -313,6 +323,9 @@ impl Serialize for Speaker {
         out.serialize_field("name", self.display_str())?;
         if let Some(ref voice) = self.voice {
             out.serialize_field("voice", &voice.number())?;
+        }
+        if let Some(ref profile) = self.profile {
+            out.serialize_field("profile", profile)?;
         }
         out.serialize_field("from", &self.from)?;
         out.end()
@@ -350,6 +363,7 @@ impl Speakers {
             id: id.clone(),
             name: Some(name),
             from,
+            profile: None,
         });
         id
     }
@@ -364,6 +378,7 @@ impl Speakers {
             id: id.clone(),
             name: None,
             from: NameSource::Voice,
+            profile: None,
         });
         id
     }
@@ -382,8 +397,25 @@ impl Speakers {
             id: chosen.clone(),
             name: None,
             from: NameSource::Voice,
+            profile: None,
         });
         chosen
+    }
+
+    /// Marks an existing voice cluster row with a resolved name, origin, and
+    /// optional saved voice-profile id.
+    pub(super) fn set_voice_identity(
+        &mut self,
+        id: &SpeakerId,
+        name: Option<SpeakerName>,
+        from: NameSource,
+        profile: Option<String>,
+    ) {
+        if let Some(slot) = self.0.iter_mut().find(|s| s.id == *id) {
+            slot.name = name;
+            slot.from = from;
+            slot.profile = profile;
+        }
     }
 
     /// The verified display name `id` goes by in this meeting, if named.
@@ -416,6 +448,8 @@ impl From<Vec<serde_json::Value>> for Speakers {
             key: Option<evidence::ParticipantKey>,
             #[serde(default)]
             voice: Option<u32>,
+            #[serde(default)]
+            profile: Option<String>,
             id: String,
             #[serde(default)]
             name: Option<String>,
@@ -456,7 +490,10 @@ impl From<Vec<serde_json::Value>> for Speakers {
                     };
                     (None, Some(vc))
                 }
-                NameSource::CallApp | NameSource::Calendar | NameSource::User => {
+                NameSource::CallApp
+                | NameSource::Calendar
+                | NameSource::User
+                | NameSource::Voiceprint => {
                     let Some(name) = row.name.as_deref().and_then(SpeakerName::parse) else {
                         continue;
                     };
@@ -478,6 +515,7 @@ impl From<Vec<serde_json::Value>> for Speakers {
                 id,
                 name,
                 from: row.from,
+                profile: row.profile,
             });
         }
         speakers

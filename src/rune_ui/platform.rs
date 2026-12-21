@@ -696,6 +696,26 @@ pub(super) enum MeetingRequest {
     },
     Trash(String),
     Summarize(String),
+    /// Name an audio-diarized speaker cluster and optionally remember its voiceprint.
+    NameSpeaker {
+        id: String,
+        speaker_id: crate::meeting::SpeakerId,
+        name: String,
+        remember: bool,
+    },
+    /// Undo an automatic voiceprint match ("Not <name>?") and move back to Who spoke?.
+    RejectSpeaker {
+        id: String,
+        speaker_id: crate::meeting::SpeakerId,
+    },
+    /// Play a short speaker sample clip from `<meeting>/system.wav` in memory.
+    PlaySpeakerClip {
+        id: String,
+        start_ms: u64,
+        end_ms: u64,
+    },
+    /// Forget one saved voice profile by opaque id.
+    ForgetVoice(String),
     /// Labs › Transcribe meetings again: start, cancel, restore, or dismiss.
     Retranscribe(crate::meeting::retranscribe::Request),
     Reveal(crate::meeting::RevealTarget),

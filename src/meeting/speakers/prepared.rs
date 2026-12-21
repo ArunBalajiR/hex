@@ -229,6 +229,9 @@ impl PreparedEvidence {
                 Evidence::Correction(Correction::Said { during, by }) => {
                     said_corrections.push((*during, *by));
                 }
+                Evidence::Correction(
+                    Correction::VoiceNamed { .. } | Correction::VoiceExcluded { .. },
+                ) => {}
                 Evidence::Floor {
                     at_ms,
                     holder,

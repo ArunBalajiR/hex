@@ -56,6 +56,26 @@ impl LocalMeetings {
             MeetingRequest::Summarize(id) => {
                 crate::meeting::runtime::request(Controller::Summarize(id))
             }
+            MeetingRequest::NameSpeaker {
+                id,
+                speaker_id,
+                name,
+                remember,
+            } => crate::meeting::name_voice(&id, &speaker_id, &name, remember).map(|_| ()),
+            MeetingRequest::RejectSpeaker { id, speaker_id } => {
+                crate::meeting::reject_auto_match(&id, &speaker_id)
+            }
+            MeetingRequest::PlaySpeakerClip {
+                id,
+                start_ms,
+                end_ms,
+            } => {
+                crate::meeting::play_clip(&id, start_ms, end_ms, wake);
+                Ok(())
+            }
+            MeetingRequest::ForgetVoice(profile_id) => {
+                crate::meeting::forget_profile(&profile_id).map(|_| ())
+            }
             MeetingRequest::Retranscribe(request) => crate::meeting::retranscribe::perform(request),
             MeetingRequest::Rename { id, title } => crate::meeting::rename(&id, &title)
                 .map(|_| ())
@@ -337,6 +357,9 @@ fn pane_meeting_with(
             .filter(|retention| retention.max_age_ms().is_some())
             .map(crate::app_settings::MeetingRetention::label),
         chapters,
+        voices: (meeting.status == MeetingStatus::Complete)
+            .then(|| crate::meeting::inspect_meeting(&meeting.id))
+            .flatten(),
     }
 }
 
